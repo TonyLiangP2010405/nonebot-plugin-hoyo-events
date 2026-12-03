@@ -118,8 +118,8 @@ async def test_unwatch_other_by_admin_allowed(bot, offline):
 
 
 @pytest.mark.asyncio
-async def test_added_member_is_at_in_push(bot, offline, monkeypatch):
-    """核心诉求：没发过命令的人，被 @ 加入名单后也会被推送 @。"""
+async def test_added_member_is_at_in_daily_push(bot, offline, monkeypatch):
+    """核心诉求：没发过命令的人，被 @ 加入名单后也会在集体提醒里被 @。"""
 
     await handle_event(bot, group_event(watch_message(200)))
     monkeypatch.setattr("nonebot_plugin_hoyo_events.jobs._bots", lambda: [bot])
@@ -127,13 +127,13 @@ async def test_added_member_is_at_in_push(bot, offline, monkeypatch):
     from nonebot_plugin_hoyo_events import jobs
 
     start = jobs.now()
-    store.update_group(888, push_time="00:00")
-    await jobs.push_group_once(888, bot=bot, current=start)
+    store.update_group(888, push_enabled=True, push_time="00:00")
+    assert await jobs.push_due_groups(start) == [888]
     message = bot.messages[-1]
     at_ids = [int(seg.data["qq"]) for seg in message if seg.type == "at"]
-    assert at_ids == [100]
-    await jobs.push_group_once(888, bot=bot, current=start + timedelta(minutes=15))
-    assert [int(seg.data["qq"]) for seg in bot.messages[-1] if seg.type == "at"] == [200]
+    assert at_ids == [100, 200]
+    # 同一天只发一次，第二天再发。
+    assert await jobs.push_due_groups(start + timedelta(minutes=15)) == []
 
 
 @pytest.mark.asyncio

@@ -13,7 +13,7 @@ from .models import iso, now
 
 logger = logging.getLogger("nonebot_plugin_hoyo_events")
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # 完成状态最多保留多少天的历史，避免文件无限膨胀
 _COMPLETION_RETENTION_DAYS = 400
@@ -98,8 +98,11 @@ class DataStore:
         self._migrate()
 
     def _migrate(self) -> None:
-        """把旧版本的群字段（enabled/hour/minute）迁移成命令式配置字段。"""
+        """把旧版本的字段迁移成当前结构。"""
 
+        schema = self._data.get("schema")
+        if not isinstance(schema, int):
+            schema = 1
         for record in self._data.get("groups", {}).values():
             if not isinstance(record, dict):
                 continue
@@ -112,8 +115,18 @@ class DataStore:
                 record["push_time"] = f"{hour:02d}:{minute:02d}"
             if "push_enabled" not in record and "enabled" in record:
                 record["push_enabled"] = bool(record["enabled"])
-            for old_key in ("hour", "minute", "enabled"):
+            # v0.5 及更早版本的默认提醒时间是 21:00；改为每日集体提醒后默认 10:00。
+            if schema < 2 and record.get("push_time") == "21:00":
+                record["push_time"] = "10:00"
+            for old_key in (
+                "hour",
+                "minute",
+                "enabled",
+                "personal_reminders",
+                "personal_reminder_days",
+            ):
                 record.pop(old_key, None)
+        self._data["schema"] = SCHEMA_VERSION
 
     async def commit(self) -> None:
         async with self._io_lock:
@@ -306,20 +319,6 @@ class DataStore:
 
     def all_groups(self) -> dict:
         return self._data["groups"]
-
-    def personal_reminder_days(self, group_id: int, user_id: int) -> Optional[int]:
-        days = self.group(group_id).get("personal_reminder_days", {}).get(str(user_id))
-        return days if type(days) is int and days >= 0 else None
-
-    def set_personal_reminder_days(
-        self, group_id: int, user_id: int, days: Optional[int]
-    ) -> None:
-        key = str(user_id)
-        if days is None:
-            self.group(group_id).get("personal_reminder_days", {}).pop(key, None)
-        else:
-            record = self.update_group(group_id)
-            record.setdefault("personal_reminder_days", {})[key] = days
 
     def muted(self, group_id: int) -> set:
         value = self.group(group_id).get("muted") or []

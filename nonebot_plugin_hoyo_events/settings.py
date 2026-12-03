@@ -27,8 +27,14 @@ class Option:
 
 
 GROUP_OPTIONS: tuple = (
-    Option("push_enabled", "每日推送", "bool", ("推送", "push")),
-    Option("push_time", "推送时间", "time", ("时间", "什么时候"), hint="21:30"),
+    Option("push_enabled", "每日集体提醒", "bool", ("推送", "push", "每日推送")),
+    Option(
+        "push_time",
+        "集体提醒时间",
+        "time",
+        ("时间", "什么时候", "推送时间", "提醒时间"),
+        hint="10:00",
+    ),
     Option(
         "remind_days",
         "加急天数",
@@ -176,7 +182,7 @@ def coerce_option(option: Option, raw: Any) -> tuple:
     if option.kind == "time":
         parsed = parse_clock(text)
         if not parsed:
-            return False, "时间格式不对，比如 21:30"
+            return False, "时间格式不对，比如 10:00"
         return True, format_clock(*parsed)
 
     if option.kind == "choice":

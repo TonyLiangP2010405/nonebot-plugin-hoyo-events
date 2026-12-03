@@ -24,8 +24,8 @@ class Config(BaseModel):
     hoyo_events_refresh_interval: int = Field(default=60, ge=0)
     """后台自动刷新间隔（分钟），设为 0 关闭后台刷新。"""
 
-    hoyo_events_push_time: str = "21:00"
-    """群默认每日推送时间，格式 HH:MM。"""
+    hoyo_events_push_time: str = "10:00"
+    """群默认每日集体提醒时间，格式 HH:MM。"""
 
     hoyo_events_push_default_enabled: bool = False
     """新群是否默认开启每日推送（需要群管手动开启时为 False）。"""

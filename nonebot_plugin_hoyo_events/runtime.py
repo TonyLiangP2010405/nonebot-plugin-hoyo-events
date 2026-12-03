@@ -89,7 +89,7 @@ def parse_push_time(text: str) -> Optional[tuple]:
 
 
 def default_push_time() -> tuple:
-    return parse_push_time(config.hoyo_events_push_time) or (21, 0)
+    return parse_push_time(config.hoyo_events_push_time) or (10, 0)
 
 
 __all__ = [

@@ -131,3 +131,40 @@ def test_auto_register_keeps_source(store: DataStore):
     assert store.player("g1", 100)["source"] == "auto"
     store.add_player("g1", 100, "小明", added_by=100)
     assert store.player("g1", 100)["source"] == "auto"
+
+
+def test_old_default_push_time_migrates_only_once(tmp_path):
+    path = tmp_path / "store.json"
+    path.write_text(
+        json.dumps(
+            {"schema": 1, "groups": {"1": {"push_enabled": True, "push_time": "21:00"}}}
+        ),
+        "utf-8",
+    )
+
+    import asyncio
+
+    store = DataStore(path)
+    asyncio.run(store.load())
+    assert store.group(1)["push_time"] == "10:00"
+    assert store.data["schema"] == 2
+
+    # 用户之后手动改回 21:00，重启不会再被迁移覆盖。
+    store.update_group(1, push_time="21:00")
+    asyncio.run(store.commit())
+    again = DataStore(path)
+    asyncio.run(again.load())
+    assert again.group(1)["push_time"] == "21:00"
+
+
+def test_custom_push_time_is_not_migrated(tmp_path):
+    path = tmp_path / "store.json"
+    path.write_text(
+        json.dumps({"schema": 1, "groups": {"1": {"push_time": "20:30"}}}), "utf-8"
+    )
+
+    import asyncio
+
+    store = DataStore(path)
+    asyncio.run(store.load())
+    assert store.group(1)["push_time"] == "20:30"

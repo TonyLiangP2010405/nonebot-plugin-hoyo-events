@@ -14,8 +14,8 @@ async def test_settings_show(bot, offline):
     await handle_event(bot, group_event("/活动设置"))
     text = bot.last_text
     assert "本群活动设置" in text
-    assert "每日推送" in text
-    assert "推送时间" in text
+    assert "每日集体提醒" in text
+    assert "集体提醒时间" in text
     assert "加急天数" in text
 
 
@@ -33,6 +33,17 @@ async def test_set_push_time(bot, offline):
     assert store.group(888)["push_time"] == "22:45"
     assert service.group_settings(888).hour == 22
     assert service.group_settings(888).minute == 45
+
+
+@pytest.mark.asyncio
+async def test_old_setting_labels_still_work(bot, offline):
+    """改名前的「每日推送 / 推送时间」仍然能用来改设置。"""
+
+    await handle_event(bot, group_event("/活动设置 每日推送 开", user_id=50, role="owner"))
+    assert store.group(888)["push_enabled"] is True
+
+    await handle_event(bot, group_event("/活动设置 推送时间 09:30", user_id=50, role="owner"))
+    assert store.group(888)["push_time"] == "09:30"
 
 
 @pytest.mark.asyncio

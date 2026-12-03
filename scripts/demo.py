@@ -12,7 +12,6 @@ import asyncio
 import os
 import sys
 import tempfile
-from datetime import timedelta
 from pathlib import Path
 
 os.environ.setdefault("HOYO_EVENTS_DATA_DIR", tempfile.mkdtemp(prefix="hoyo-demo-"))
@@ -83,13 +82,11 @@ async def main() -> None:
     total = len(service.active_activities())
     print(render_completion(outcome, pending, total))
 
-    show("模拟群内逐人提醒（文字版）")
+    show("模拟每日 10:00 集体提醒（文字版）")
     config.hoyo_events_cards = False
     bot = DemoBot(Adapter(nonebot.get_driver()), "10000")
-    start = now().replace(hour=21, minute=0, second=0, microsecond=0)
-    for index in range(len(USERS)):
-        if not await push_group_once(GROUP, bot, current=start + timedelta(minutes=15 * index)):
-            break
+    start = now().replace(hour=10, minute=0, second=0, microsecond=0)
+    await push_group_once(GROUP, bot, current=start)
 
 
 if __name__ == "__main__":

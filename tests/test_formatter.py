@@ -100,11 +100,16 @@ def test_render_completion_errors():
 
 
 def test_render_status_and_help():
-    status = render_status(True, "21:00", 5, "刚刚更新", 12, False)
+    status = render_status(
+        True, "10:00", 5, "刚刚更新", 12, False, pending=3, sent_today=True
+    )
     assert "已开启" in status
-    help_text = render_help("21:00", 3)
+    assert "待提醒：3 人" in status
+    assert "已发送" in status
+    help_text = render_help("10:00", 3)
     assert "已完成" in help_text
-    assert "活动提醒" in help_text
+    assert "活动提醒 立即" in help_text
+    assert "个人" not in help_text
 
 
 def test_push_collapses_too_many_at_lines():

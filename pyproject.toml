@@ -1,6 +1,6 @@
 [project]
 name = "nonebot-plugin-hoyo-events"
-version = "0.5.1"
+version = "0.6.0"
 description = "原神 / 崩坏：星穹铁道 / 绝区零 活动日历与未完成提醒 NoneBot2 插件"
 readme = "README.md"
 license = "MIT"
@@ -56,9 +56,6 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["nonebot_plugin_hoyo_events*"]
-
-[tool.setuptools.package-data]
-nonebot_plugin_hoyo_events = ["assets/*.png"]
 
 [tool.ruff]
 line-length = 100

@@ -5,19 +5,12 @@ from datetime import datetime
 from typing import Optional
 
 from .games import GAME_BY_KEY
-from .models import Activity, Entry, View, fmt_datetime, fmt_md
+from .models import Activity, View, fmt_datetime, fmt_md
 
 LINE = "━━━━━━━━━━"
 MAX_LINES = 42
 NAME_LIMIT = 26
 REMINDER_FOOTER = "发送「已完成 编号」记录进度，例如：已完成 1 3"
-
-
-def personal_reminder_row(entry: Entry, at: datetime) -> str:
-    game = GAME_BY_KEY.get(entry.activity.game)
-    prefix = game.short if game else entry.activity.game
-    row = f"{entry.index:02d}. {prefix} · {entry.activity.name}"
-    return row if entry.done else f"{row} · {entry.remaining(at)}"
 
 
 def _clip(text: str, limit: int = NAME_LIMIT) -> str:
@@ -315,8 +308,8 @@ def render_settings(rows: list, global_rows: list, push_time: str = "") -> str:
 
     lines.append(LINE)
     if push_time:
-        lines.append(f"当前推送时间：{push_time}")
-    lines.append("改法：活动设置 <项> <值>，例如「活动设置 时间 21:30」")
+        lines.append(f"当前提醒时间：{push_time}")
+    lines.append("改法：活动设置 <项> <值>，例如「活动设置 时间 10:00」")
     lines.append("全部可改项：活动设置 帮助")
     return "\n".join(lines)
 
@@ -327,7 +320,7 @@ def render_settings_help(rows: list) -> str:
     kind_hint = {
         "bool": "开/关",
         "int": "数字",
-        "time": "21:30",
+        "time": "10:00",
         "choice": "群管/所有人",
         "url": "https://…",
     }
@@ -340,7 +333,7 @@ def render_settings_help(rows: list) -> str:
     lines.append(LINE)
     lines.append("例子：")
     lines.append(" 活动设置 推送 开")
-    lines.append(" 活动设置 时间 21:30")
+    lines.append(" 活动设置 时间 10:00")
     lines.append(" 活动设置 加急天数 5")
     lines.append(" 活动设置 权限 所有人")
     return "\n".join(lines)
@@ -372,8 +365,6 @@ def render_help(push_time: str, remind_days: int, status_line: str = "") -> str:
         " · 活动取关 [@小明]   退出 / 移除",
         " · 活动名单          看名单和各自进度",
         " · 活动免打扰         别再 @ 我",
-        " · 活动提醒 个人 每天        每天提醒未完成活动",
-        " · 活动提醒 个人 倒计时 3    活动结束前 3 天才开始每天提醒",
         "",
         "【群设置】",
         " · 活动设置          查看本群全部设置",
@@ -382,7 +373,7 @@ def render_help(push_time: str, remind_days: int, status_line: str = "") -> str:
         f" · 活动设置 加急天数 {remind_days}",
         " · 活动设置 权限 群管 / 所有人",
         " · 活动设置 帮助      所有可改项",
-        " · 活动提醒 立即      提醒队列里的下一位",
+        " · 活动提醒 立即      立刻发一次集体 @",
         "",
         "【其它】",
         " · 活动刷新（超管）   手动拉最新数据",
@@ -394,14 +385,6 @@ def render_help(push_time: str, remind_days: int, status_line: str = "") -> str:
     return "\n".join(lines)
 
 
-def describe_personal_reminder(days: Optional[int]) -> str:
-    if days is None:
-        return "每天提醒未完成活动"
-    if days == 0:
-        return "只在活动结束当天提醒"
-    return f"活动结束前 {days} 天开始每天提醒"
-
-
 def render_status(
     enabled: bool,
     push_time: str,
@@ -409,21 +392,24 @@ def render_status(
     data_status: str,
     total_active: int,
     muted: bool,
-    reminder_days: Optional[int] = None,
+    pending: int = 0,
+    sent_today: bool = False,
 ) -> str:
     lines = [
         "⚙️ 活动提醒设置",
         LINE,
-        f" · 每日推送：{'已开启' if enabled else '已关闭'}",
-        f" · 推送时间：{push_time}",
-        f" · 登记人数：{players} 人",
-        f" · 我的提醒：{'已免打扰' if muted else describe_personal_reminder(reminder_days)}",
+        f" · 每日集体提醒：{'已开启' if enabled else '已关闭'}",
+        f" · 提醒时间：{push_time}",
+        f" · 名单人数：{players} 人",
+        f" · 待提醒：{pending} 人",
+        f" · 我的状态：{'已免打扰' if muted else '正常'}",
         f" · 进行中活动：{total_active} 个",
+        f" · 今天：{'已发送' if sent_today else '未发送'}",
         f" · 数据状态：{data_status}",
     ]
     if not enabled:
         lines.append("")
-        lines.append("发送「活动提醒 开」即可开启每日推送。")
+        lines.append("发送「活动提醒 开」即可开启每日集体提醒。")
     return "\n".join(lines)
 
 

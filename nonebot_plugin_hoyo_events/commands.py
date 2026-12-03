@@ -15,7 +15,6 @@ from nonebot.params import CommandArg
 
 from .formatter import (
     MAX_LINES,
-    describe_personal_reminder,
     per_event_lines,
     per_person_lines,
     render_completion,
@@ -24,7 +23,7 @@ from .formatter import (
     render_watch_list,
 )
 from .games import GAME_BY_KEY, resolve_game
-from .jobs import push_group_once
+from .jobs import daily_push_sent, push_group_once
 from .messaging import append_lines, build_activity_message, build_text_card_message
 from .models import View
 from .runtime import parse_push_time, service, store
@@ -35,7 +34,6 @@ from .settings import (
     find_group_option,
     format_clock,
     format_value,
-    parse_int,
 )
 
 logger = logging.getLogger("nonebot_plugin_hoyo_events")
@@ -635,14 +633,6 @@ async def _handle_watchlist(event: MessageEvent) -> None:
 
 
 # --------------------------------------------------------------------------- 提醒设置
-PERSONAL_REMINDER_USAGE = (
-    "设置本群的个人提醒：\n"
-    " · 活动提醒 个人 每天\n"
-    " · 活动提醒 个人 倒计时 3（结束前 3 天起每天提醒）\n"
-    "倒计时可填 0–365 天，0 表示只在结束当天提醒。"
-)
-
-
 push_matcher = on_command(
     "活动提醒",
     aliases={"活动推送", "活动订阅"},
@@ -666,36 +656,23 @@ async def _handle_push_settings(
     current = service.settings.group(group_id)
 
     if action in {"个人", "我的"}:
-        options = tokens[1:]
-        if not options:
-            days = store.personal_reminder_days(group_id, user_id)
-            await push_matcher.finish(f"我的提醒：{describe_personal_reminder(days)}\n\n{PERSONAL_REMINDER_USAGE}")
-        if options == ["每天"]:
-            days = None
-        else:
-            if options[0] == "倒计时":
-                options = options[1:]
-            days = parse_int(options[0].removesuffix("天")) if len(options) == 1 else None
-            if days is None or not 0 <= days <= 365:
-                await push_matcher.finish(PERSONAL_REMINDER_USAGE)
-        store.set_personal_reminder_days(group_id, user_id, days)
-        await store.commit()
-        reply = f"✅ 本群个人提醒已设为：{describe_personal_reminder(days)}。"
-        if not store.player(build_scope_key(group_id), user_id):
-            reply += "\n发送「活动关注」加入本群提醒名单。"
-        await push_matcher.finish(reply)
+        await push_matcher.finish(
+            f"现在改为每天 {current.push_time} 发一次集体提醒，不再单独设置个人提醒。"
+        )
 
     if action in {"状态", "查看", "info", "status"}:
+        scope = build_scope_key(group_id)
         await push_matcher.finish(
             await build_text_card_message(
                 render_status(
                     enabled=current.push_enabled,
                     push_time=current.push_time,
-                    players=store.player_count(build_scope_key(group_id)),
+                    players=store.player_count(scope),
                     data_status=service.data_status(),
                     total_active=len(service.active_activities()),
                     muted=user_id in store.muted(group_id),
-                    reminder_days=store.personal_reminder_days(group_id, user_id),
+                    pending=len(service.pending_players(scope, group_id)),
+                    sent_today=daily_push_sent(group_id),
                 )
             )
         )
@@ -707,35 +684,37 @@ async def _handle_push_settings(
         service.settings.set_group(group_id, "push_enabled", True)
         await store.commit()
         await push_matcher.finish(
-            f"✅ 已开启每日活动提醒，每天 {current.push_time} 开始，每隔 15 分钟提醒一位群友。\n"
-            "发送「活动设置 时间 22:00」可以改时间。"
+            f"✅ 已开启每日集体提醒，每天 {current.push_time} 会发一张活动卡，"
+            "并逐个 @ 还没完成的群友。\n发送「活动设置 时间 09:30」可以改时间。"
         )
 
     if action in {"关", "关闭", "off", "停用"}:
         service.settings.set_group(group_id, "push_enabled", False)
         await store.commit()
-        await push_matcher.finish("已关闭每日活动推送。")
+        await push_matcher.finish("已关闭每日集体提醒。")
 
     if action in {"时间", "定时", "time", "设置时间"}:
         value = tokens[1] if len(tokens) > 1 else ""
         parsed = parse_push_time(value)
         if not parsed:
-            await push_matcher.finish("时间格式不对哦，正确写法：活动设置 时间 21:30")
+            await push_matcher.finish("时间格式不对哦，正确写法：活动设置 时间 10:00")
         service.settings.set_group(group_id, "push_time", format_clock(*parsed))
         service.settings.set_group(group_id, "push_enabled", True)
         await store.commit()
         await push_matcher.finish(
-            f"✅ 每日推送时间已设为 {format_clock(*parsed)}（同时开启了推送）。"
+            f"✅ 每日集体提醒时间已设为 {format_clock(*parsed)}（同时开启了推送）。"
         )
 
     if action in {"立即", "马上", "now", "推送"}:
+        if not service.has_data():
+            await push_matcher.finish("😵 暂时拿不到活动数据，晚点再试试。")
         if await push_group_once(group_id, bot=bot):
             await push_matcher.finish()
-        await push_matcher.finish("这次没有发出个人提醒。可能没有待提醒成员、还没到间隔时间，或发送失败。")
+        await push_matcher.finish("这次没有发出集体提醒：名单里可能没有未完成的人，或发送失败。")
 
     await push_matcher.finish(
-        "用法：\n 活动提醒 开 / 关\n 活动提醒 时间 21:30\n 活动提醒 立即\n"
-        " 活动提醒 个人\n更多设置用「活动设置」"
+        "用法：\n 活动提醒 开 / 关\n 活动提醒 时间 10:00\n 活动提醒 立即\n"
+        " 活动提醒 状态\n更多设置用「活动设置」"
     )
 
 
@@ -812,7 +791,10 @@ async def _handle_settings(event: MessageEvent, args: Message = CommandArg()) ->
 
     extra = ""
     if option.key == "push_enabled" and value:
-        extra = f"\n每天 {service.settings.group(group_id).push_time} 开始逐人提醒。"
+        extra = (
+            f"\n每天 {service.settings.group(group_id).push_time} 会发一次集体提醒，"
+            "逐个 @ 没完成的人。"
+        )
     await settings_matcher.finish(
         f"✅ 本群「{option.label}」已设为 {format_value(option, value)}。{extra}"
     )

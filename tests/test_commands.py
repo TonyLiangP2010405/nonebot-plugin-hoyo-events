@@ -187,29 +187,28 @@ async def test_reminder_time(bot, offline):
 async def test_reminder_status(bot, offline):
     await handle_event(bot, group_event("/活动提醒 状态"))
     text = bot.sent[-1][1]["message"].extract_plain_text()
-    assert "每日推送" in text
-    assert "推送时间" in text
+    assert "每日集体提醒" in text
+    assert "提醒时间" in text
+    assert "待提醒" in text
 
 
 @pytest.mark.asyncio
-async def test_member_can_set_own_countdown_without_affecting_other_users_or_groups(bot, offline):
+async def test_personal_reminder_subcommand_is_retired(bot, offline):
     await handle_event(bot, group_event("/活动提醒 个人 倒计时 3"))
-    assert "结束前 3 天" in bot.last_text
-    assert store.personal_reminder_days(888, 100) == 3
-    assert store.personal_reminder_days(888, 200) is None
-    assert store.personal_reminder_days(999, 100) is None
-    assert not store.player("g888", 100)
+    assert "集体提醒" in bot.last_text
 
-    await handle_event(bot, group_event("/活动提醒 状态"))
-    assert "我的提醒：活动结束前 3 天" in bot.last_text
 
-    await handle_event(bot, group_event("/活动提醒 个人 倒计时 -1"))
-    assert "0–365" in bot.last_text
-    assert store.personal_reminder_days(888, 100) == 3
+@pytest.mark.asyncio
+async def test_reminder_now_sends_the_collective_message(bot, offline):
+    store.touch_player("g888", 100, "小明")
+    store.touch_player("g888", 200, "小红")
+    store.mark_done("g888", 200, ["ys.a#1", "ys.b#1", "sr.a#1"])
 
-    await handle_event(bot, group_event("/活动提醒 个人 每天"))
-    assert "每天提醒未完成活动" in bot.last_text
-    assert store.personal_reminder_days(888, 100) is None
+    await handle_event(bot, group_event("/活动提醒 立即", user_id=50, role="owner"))
+
+    message = bot.messages[-1]
+    assert [int(seg.data["qq"]) for seg in message if seg.type == "at"] == [100]
+    assert "今天还没完成的群友" in message.extract_plain_text()
 
 
 @pytest.mark.asyncio

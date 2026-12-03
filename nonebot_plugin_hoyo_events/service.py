@@ -431,6 +431,27 @@ class ActivityService:
                 result[uid] = missing
         return result
 
+    def pending_players(
+        self,
+        scope: str,
+        group_id: Optional[int] = None,
+        at: Optional[datetime] = None,
+    ) -> list:
+        """名单里还有未完成活动的人：``[(用户id, 未完成数)]``。
+
+        已全部完成、免打扰、已退出名单的人不会出现在结果里，用于每日集体提醒。
+        """
+
+        at = at or now()
+        muted = self.store.muted(group_id) if group_id is not None else set()
+        rows = [
+            (uid, len(missing))
+            for uid, missing in self.pending_by_user(scope, at).items()
+            if uid not in muted
+        ]
+        rows.sort(key=lambda row: (-row[1], row[0]))
+        return rows
+
     # ------------------------------------------------------------------ 状态文案
     def data_status(self) -> str:
         return self.source.data_age_text()
